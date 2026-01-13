@@ -1,0 +1,108 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+model User {
+  id            String        @id @default(cuid())
+  phone         String        @unique
+  name          String
+  role          Role          @default(USER)
+  passkeyHash   String?       // For passkey login (bcrypt hashed)
+  status        UserStatus    @default(ACTIVE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  refreshTokens RefreshToken[]
+  otpCodes      OtpCode[]
+  auditLogs     AuditLog[]
+
+  @@index([phone])
+  @@index([status])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model OtpCode {
+  id         String   @id @default(cuid())
+  phone      String
+  code       String
+  expiresAt  DateTime
+  used       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  userId     String?
+
+  user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([phone])
+  @@index([code])
+  @@index([expiresAt])
+  @@map("otp_codes")
+}
+
+enum AuditAction {
+  USER_SIGNUP
+  USER_LOGIN_OTP
+  USER_LOGIN_PASSKEY
+  OTP_SENT
+  OTP_VERIFIED
+  OTP_FAILED
+  PASSKEY_SET
+  PASSKEY_LOGIN_FAILED
+  TOKEN_REFRESHED
+  USER_LOGOUT
+  ACCOUNT_SUSPENDED
+  ACCOUNT_DELETED
+}
+
+model AuditLog {
+  id          String      @id @default(cuid())
+  userId      String?
+  action      AuditAction
+  phone       String?
+  ipAddress   String?
+  userAgent   String?
+  metadata    Json?       // Additional context (error messages, etc.)
+  success     Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+
+  user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@index([phone])
+  @@map("audit_logs")
+}
